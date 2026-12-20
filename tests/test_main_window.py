@@ -100,6 +100,7 @@ def test_record_then_replay_then_export(qtbot, window, tmp_path, monkeypatch):
 
     w.open_replay(w.last_recording, speed=10.0)
     assert not w.record_btn.isEnabled()
+    assert w.source_box.currentText() == mw.REPLAY_SOURCE
     qtbot.waitUntil(lambda: w.reader is None, timeout=8000)   # "kayit bitti" stops it
     assert "kayit bitti" in w.statusBar().currentMessage()
     assert w.imu_count >= 300 and w.stats.crc_errors == 0

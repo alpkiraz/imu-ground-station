@@ -166,6 +166,7 @@ class MainWindow(QMainWindow):
         self.start_reader(opener)
 
     def open_replay(self, path: str | Path, speed: float = 1.0) -> None:
+        self.source_box.setCurrentText(REPLAY_SOURCE)
         self.start_reader(lambda: ReplayStream(path, speed))
         self.record_btn.setEnabled(False)     # re-recording a recording makes no sense
 
