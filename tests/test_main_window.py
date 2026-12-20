@@ -1,6 +1,9 @@
 """The main window, driven by the simulated IMU."""
 import pytest
 
+import csv
+
+import gcs.main_window as mw
 from gcs.main_window import HISTORY, SIM_SOURCE, MainWindow
 from gcs.reader import SimStream
 from gcs.sim import MEASURED_GYRO_BIAS_DPS, SimulatedImu
@@ -72,3 +75,36 @@ def test_redraw_is_fast(qtbot, window):
     qtbot.waitUntil(lambda: len(w.t) == HISTORY, timeout=8000)
     w.refresh()
     assert w.plot_ms < 33       # one redraw must fit in one refresh period
+
+
+def test_horizon_follows_the_filter(qtbot, window):
+    w = window(lambda: SimStream(SimulatedImu(seed=1), speed=4.0))
+    connect_sim(w)
+    qtbot.waitUntil(lambda: len(w.roll) >= 100, timeout=5000)
+    w.refresh()
+    assert w.horizon.roll == w.roll[-1]
+    assert w.horizon.pitch == w.pitch[-1]
+
+
+def test_record_then_replay_then_export(qtbot, window, tmp_path, monkeypatch):
+    monkeypatch.setattr(mw, "RECORDINGS_DIR", tmp_path)
+    w = window(lambda: SimStream(SimulatedImu(seed=1), speed=4.0))
+    connect_sim(w)
+    qtbot.waitUntil(lambda: w.imu_count > 20, timeout=3000)
+    w.record_btn.click()
+    start = w.imu_count
+    qtbot.waitUntil(lambda: w.imu_count > start + 300, timeout=5000)
+    w.record_btn.click()
+    assert w.recorder is None and w.last_recording.exists()
+    w.connect_btn.click()   # disconnect
+
+    w.open_replay(w.last_recording, speed=10.0)
+    assert not w.record_btn.isEnabled()
+    qtbot.waitUntil(lambda: w.reader is None, timeout=8000)   # "kayit bitti" stops it
+    assert "kayit bitti" in w.statusBar().currentMessage()
+    assert w.imu_count >= 300 and w.stats.crc_errors == 0
+
+    w.csv_btn.click()
+    with open(w.last_recording.with_suffix(".csv"), newline="") as f:
+        rows = list(csv.reader(f))
+    assert len(rows) - 1 >= 300

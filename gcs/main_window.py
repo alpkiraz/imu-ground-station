@@ -9,19 +9,26 @@ samples go into buffers as they arrive and a timer draws the buffers.
 import sys
 import time
 from collections import deque
+from datetime import datetime
+from pathlib import Path
 
 import numpy as np
 import pyqtgraph as pg
 from PyQt6.QtCore import QTimer
-from PyQt6.QtWidgets import (QApplication, QComboBox, QGridLayout, QGroupBox, QHBoxLayout,
-                             QLabel, QMainWindow, QPushButton, QVBoxLayout, QWidget)
+from PyQt6.QtWidgets import (QApplication, QComboBox, QFileDialog, QGridLayout, QGroupBox,
+                             QHBoxLayout, QLabel, QMainWindow, QPushButton, QVBoxLayout,
+                             QWidget)
 
 from gcs.attitude import ComplementaryFilter
+from gcs.horizon import AttitudeIndicator
 from gcs.link import LinkMonitor, LinkState, errors_between
 from gcs.protocol import MSG_IMU, ParserStats, unpack_imu
 from gcs.reader import ReaderThread, SerialStream, SimStream
+from gcs.recording import Recorder, ReplayStream, export_csv
 
 SIM_SOURCE = "Simulasyon"
+REPLAY_SOURCE = "Kayit dosyasi..."
+RECORDINGS_DIR = Path("recordings")
 HISTORY_S = 10                 # seconds shown on the plots
 HISTORY = HISTORY_S * 100      # samples kept (100 Hz)
 PLOT_MS = 33                   # plot refresh period (~30 FPS)
@@ -36,7 +43,7 @@ def available_sources() -> list[str]:
         ports = [p.device for p in list_ports.comports()]
     except Exception:
         ports = []
-    return [SIM_SOURCE] + ports
+    return [SIM_SOURCE, REPLAY_SOURCE] + ports
 
 
 class MainWindow(QMainWindow):
@@ -45,6 +52,8 @@ class MainWindow(QMainWindow):
         self.setWindowTitle("IMU Yer Istasyonu")
         self._sim_factory = sim_factory
         self.reader: ReaderThread | None = None
+        self.recorder: Recorder | None = None
+        self.last_recording: Path | None = None
 
         # --- data -----------------------------------------------------------
         self.t: deque[float] = deque(maxlen=HISTORY)
@@ -66,12 +75,20 @@ class MainWindow(QMainWindow):
         self.connect_btn.clicked.connect(self.toggle_connection)
         self.calib_btn = QPushButton("Kalibre et (2 s sabit tut)")
         self.calib_btn.clicked.connect(self.start_calibration)
+        self.record_btn = QPushButton("Kaydi baslat")
+        self.record_btn.setEnabled(False)
+        self.record_btn.clicked.connect(self.toggle_recording)
+        self.csv_btn = QPushButton("Son kaydi CSV'ye aktar")
+        self.csv_btn.setEnabled(False)
+        self.csv_btn.clicked.connect(self.export_last_recording)
 
         top = QHBoxLayout()
         top.addWidget(QLabel("Kaynak:"))
         top.addWidget(self.source_box)
         top.addWidget(self.connect_btn)
         top.addWidget(self.calib_btn)
+        top.addWidget(self.record_btn)
+        top.addWidget(self.csv_btn)
         top.addStretch()
 
         pg.setConfigOptions(antialias=True)
@@ -98,7 +115,9 @@ class MainWindow(QMainWindow):
             grid.addWidget(self.info[key], row, 1)
         panel = QGroupBox("Baglanti ve durum")
         panel.setLayout(grid)
-        self.side = QVBoxLayout()          # the artificial horizon joins this column in step 5
+        self.horizon = AttitudeIndicator()
+        self.side = QVBoxLayout()
+        self.side.addWidget(self.horizon, stretch=1)
         self.side.addWidget(panel)
         self.side.addStretch()
 
@@ -135,8 +154,22 @@ class MainWindow(QMainWindow):
         source = self.source_box.currentText()
         if source == SIM_SOURCE:
             opener = self._sim_factory
+        elif source == REPLAY_SOURCE:
+            path, _ = QFileDialog.getOpenFileName(self, "Kayit sec", str(RECORDINGS_DIR),
+                                                  "Kayit (*.bin)")
+            if not path:
+                return
+            self.open_replay(path)
+            return
         else:
             opener = lambda: SerialStream(source)
+        self.start_reader(opener)
+
+    def open_replay(self, path: str | Path, speed: float = 1.0) -> None:
+        self.start_reader(lambda: ReplayStream(path, speed))
+        self.record_btn.setEnabled(False)     # re-recording a recording makes no sense
+
+    def start_reader(self, opener) -> None:
         self.clear_data()
         self.reader = ReaderThread(opener)
         self.reader.received.connect(self.on_received)
@@ -144,11 +177,14 @@ class MainWindow(QMainWindow):
         self.reader.start()
         self.connect_btn.setText("Kes")
         self.source_box.setEnabled(False)
+        self.record_btn.setEnabled(True)
 
     def disconnect_source(self) -> None:
+        self.stop_recording()
         if self.reader is not None:
             self.reader.stop()
             self.reader = None
+        self.record_btn.setEnabled(False)
         self.connect_btn.setText("Baglan")
         self.source_box.setEnabled(True)
 
@@ -166,6 +202,8 @@ class MainWindow(QMainWindow):
 
     # --- data in (100 Hz, from the reader thread via a signal) --------------
     def on_received(self, frames, stats) -> None:
+        if self.recorder is not None:
+            self.recorder.write(frames)
         good = 0
         for f in frames:
             if f.type != MSG_IMU:
@@ -192,6 +230,33 @@ class MainWindow(QMainWindow):
         self.link.record(time.monotonic(), good, errors_between(self.stats, stats))
         self.stats = stats
 
+    # --- recording ------------------------------------------------------------
+    def toggle_recording(self) -> None:
+        if self.recorder is None:
+            name = datetime.now().strftime("%Y-%m-%d_%H%M%S") + ".bin"
+            self.recorder = Recorder(RECORDINGS_DIR / name)
+            self.record_btn.setText("Kaydi durdur")
+            self.statusBar().showMessage(f"Kaydediliyor: {self.recorder.path}")
+        else:
+            self.stop_recording()
+
+    def stop_recording(self) -> None:
+        if self.recorder is None:
+            return
+        self.recorder.close()
+        self.last_recording = self.recorder.path
+        self.statusBar().showMessage(
+            f"Kayit kapandi: {self.recorder.path} ({self.recorder.frames} paket)", 10_000)
+        self.recorder = None
+        self.record_btn.setText("Kaydi baslat")
+        self.csv_btn.setEnabled(True)
+
+    def export_last_recording(self) -> None:
+        if self.last_recording is None:
+            return
+        path = export_csv(self.last_recording, gyro_bias=self.filter.gyro_bias)
+        self.statusBar().showMessage(f"CSV yazildi: {path}", 10_000)
+
     # --- gyro bias calibration ----------------------------------------------
     def start_calibration(self) -> None:
         self._calib = []
@@ -209,7 +274,7 @@ class MainWindow(QMainWindow):
         now = time.monotonic()
         if self.t:
             # Show time relative to the newest sample: the right edge is "now" (0 s).
-            x =  x = np.array(self.t) - self.t[-1]                            # BOŞLUK 4
+            x = np.array(self.t) - self.t[-1]                              # BOŞLUK 4
             for i in range(3):
                 self.accel_curves[i].setData(x, np.array(self.accel[i]))
                 self.gyro_curves[i].setData(x, np.array(self.gyro[i]))
@@ -229,6 +294,7 @@ class MainWindow(QMainWindow):
         if self.roll:
             self.info["roll"].setText(f"{self.roll[-1]:+.1f} deg")
             self.info["pitch"].setText(f"{self.pitch[-1]:+.1f} deg")
+            self.horizon.set_attitude(self.roll[-1], self.pitch[-1])
         bx, by, bz = self.filter.gyro_bias
         self.info["bias"].setText(f"{bx:+.2f} {by:+.2f} {bz:+.2f}")
         self.plot_ms = (time.perf_counter() - start) * 1000
