@@ -25,12 +25,12 @@ class Recorder:
     def __init__(self, path: str | Path):
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self._f = open(self.path, ___)                                  # BOŞLUK 1
+        self._f = open(self.path, "w+b")                                  # BOŞLUK 1
         self.frames = 0
 
     def write(self, frames: list[Frame]) -> None:
         for f in frames:
-            self._f.write(___)        # BOŞLUK 2
+            self._f.write(encode_frame(f.type, f.seq, f.payload))        # BOŞLUK 2
         self.frames += len(frames)
 
     def close(self) -> None:
@@ -70,7 +70,7 @@ class ReplayStream:
         now_us = (time.monotonic() - self._t0) * self.speed * 1e6
         out = bytearray()
         # Hand out every frame whose playback time has come.
-        while self._i < len(self._items) and ___:   # BOŞLUK 3
+        while self._i < len(self._items) and self._items[self._i][0] <= now_us:   # BOŞLUK 3
             out += self._items[self._i][1]
             self._i += 1
         if not out:
@@ -100,8 +100,8 @@ def export_csv(bin_path: str | Path, csv_path: str | Path | None = None,
             if f.type != MSG_IMU:
                 continue
             s = unpack_imu(f.payload)
-            roll, pitch = ___                                  # BOŞLUK 4
-            w.writerow([f"{___:.6f}",                            # BOŞLUK 5
+            roll, pitch = filt.update(s)                                  # BOŞLUK 4
+            w.writerow([f"{s.t_us / 1e6:.6f}",                            # BOŞLUK 5
                         *(f"{a:.5f}" for a in s.accel_g),
                         *(f"{g:.4f}" for g in s.gyro_dps),
                         f"{roll:.3f}", f"{pitch:.3f}"])
