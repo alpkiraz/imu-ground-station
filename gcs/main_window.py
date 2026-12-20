@@ -115,7 +115,7 @@ class MainWindow(QMainWindow):
         # --- timers ---------------------------------------------------------
         self.plot_timer = QTimer(self)
         self.plot_timer.timeout.connect(self.refresh)
-        self.plot_timer.start(___)                                     # BOŞLUK 1
+        self.plot_timer.start(PLOT_MS)                                     # BOŞLUK 1
         self.refresh()
 
     def _make_plot(self, row: int, title: str, unit: str):
@@ -180,7 +180,7 @@ class MainWindow(QMainWindow):
             self.t.append(t)
             for i in range(3):
                 self.accel[i].append(s.accel_g[i])
-                self.gyro[i].append(___)                         # BOŞLUK 2
+                self.gyro[i].append(s.gyro_dps[i])                         # BOŞLUK 2
             self.roll.append(roll)
             self.pitch.append(pitch)
             if self._calib is not None:
@@ -200,7 +200,7 @@ class MainWindow(QMainWindow):
     def finish_calibration(self) -> None:
         samples, self._calib = self._calib, None
         # The bias is the average gyro reading while the sensor is still.
-        self.filter.gyro_bias = tuple(___ for axis in zip(*samples))   # BOŞLUK 3
+        self.filter.gyro_bias = tuple(sum(axis) / len(axis) for axis in zip(*samples))   # BOŞLUK 3
         self.statusBar().showMessage("Kalibrasyon tamam.", 5000)
 
     # --- screen out (~30 Hz, from the timer) --------------------------------
@@ -209,7 +209,7 @@ class MainWindow(QMainWindow):
         now = time.monotonic()
         if self.t:
             # Show time relative to the newest sample: the right edge is "now" (0 s).
-            x = ___                              # BOŞLUK 4
+            x =  x = np.array(self.t) - self.t[-1]                            # BOŞLUK 4
             for i in range(3):
                 self.accel_curves[i].setData(x, np.array(self.accel[i]))
                 self.gyro_curves[i].setData(x, np.array(self.gyro[i]))
