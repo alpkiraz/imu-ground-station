@@ -38,7 +38,7 @@ class MonitorWindow(QMainWindow):
         self.roll = self.pitch = 0.0
 
         self.reader = ReaderThread(open_stream)
-        self.reader.received.connect(self.on_received)                    # BOŞLUK 5
+        self.reader.received.connect(self.on_received)
         self.reader.failed.connect(self.on_failed)
         self.reader.start()
 

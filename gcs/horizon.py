@@ -33,7 +33,7 @@ class AttitudeIndicator(QWidget):
         self.pitch = pitch_deg
         # Never call paintEvent yourself: update() asks Qt to repaint at the
         # next chance, and several calls in a row are merged into one repaint.
-        self.update()                                                # BOŞLUK 5
+        self.update()
 
     def px_per_deg(self) -> float:
         return self.height() / self.deg_visible
@@ -48,9 +48,9 @@ class AttitudeIndicator(QWidget):
 
         # --- the moving part: sky, ground, horizon line, pitch ladder --------
         p.save()
-        p.translate(w/2 , h/2)                                        # BOŞLUK 1
-        p.rotate(-1 * self.roll)                                             # BOŞLUK 2
-        p.translate(0, self.pitch * ppd)                                 # BOŞLUK 3
+        p.translate(w/2 , h/2)
+        p.rotate(-1 * self.roll)
+        p.translate(0, self.pitch * ppd)
         p.fillRect(QRectF(-big, -big, 2 * big, big), SKY)       # above y = 0
         p.fillRect(QRectF(-big, 0, 2 * big, big), GROUND)        # below y = 0
         p.setPen(QPen(LINE, 2))
@@ -60,7 +60,7 @@ class AttitudeIndicator(QWidget):
         for deg in range(-90, 91, 10):
             if deg == 0:
                 continue
-            y = -deg * ppd           # +10° (nose up) is ABOVE the horizon: negative y  # BOŞLUK 4
+            y = -deg * ppd           # +10° (nose up) is ABOVE the horizon: negative y
             half = w * (0.12 if deg % 20 else 0.2)
             p.drawLine(QPointF(-half, y), QPointF(half, y))
             p.drawText(QPointF(half + 4, y + 4), f"{deg}")

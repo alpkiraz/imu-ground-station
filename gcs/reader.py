@@ -75,7 +75,7 @@ class ReaderThread(QThread):
             return
         parser = StreamParser()
         try:
-            while not self.isInterruptionRequested() :                     # BOŞLUK 1
+            while not self.isInterruptionRequested() :
                 try:
                     data = stream.read(READ_SIZE)
                 except Exception as e:
@@ -83,12 +83,12 @@ class ReaderThread(QThread):
                     break
                 if not data:
                     continue
-                frames = parser.feed(data)                                # BOŞLUK 2
+                frames = parser.feed(data)
                 # A copy, because the parser keeps changing its own stats object.
-                self.received.emit(frames, copy.copy(parser.stats))       # BOŞLUK 3
+                self.received.emit(frames, copy.copy(parser.stats))
         finally:
             stream.close()
 
     def stop(self) -> None:
-        self.requestInterruption()                                        # BOŞLUK 4
+        self.requestInterruption()
         self.wait(2000)       # let run() finish and close the port

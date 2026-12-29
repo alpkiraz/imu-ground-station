@@ -32,12 +32,12 @@ def crc16(data: bytes) -> int:
     """CRC-16/CCITT-FALSE, bit by bit, exactly like the C++ version."""
     crc = 0xFFFF
     for byte in data:
-        crc ^= byte << 8                                     # BOŞLUK 1
+        crc ^= byte << 8
         for _ in range(8):
             if crc & 0x8000:
-                crc = ((crc << 1) ^ 0x1021) & 0xFFFF      # BOŞLUK 2
+                crc = ((crc << 1) ^ 0x1021) & 0xFFFF
             else:
-                crc = (crc << 1) & 0XFFFF                 # BOŞLUK 2 (aynısı)
+                crc = (crc << 1) & 0XFFFF
     return crc
 
 
@@ -107,40 +107,40 @@ class StreamParser:
         frames: list[Frame] = []
 
         while True:
-            start = self._buf.find(SYNC)                # BOŞLUK 3
+            start = self._buf.find(SYNC)
             if start < 0:
                 # No sync anywhere. Keep a trailing 0xAA: it may be the first
                 # half of a sync whose 0x55 arrives in the next chunk.
                 keep = 1 if self._buf.endswith(SYNC[:1]) else 0
-                self._drop(len(self._buf) - keep)                        # BOŞLUK 4
+                self._drop(len(self._buf) - keep)
                 break
-            self._drop(start)                            # BOŞLUK 5: sync'ten önceki çöp
+            self._drop(start)
 
-            if len(self._buf) < HEADER_SIZE:                   # BOŞLUK 6
+            if len(self._buf) < HEADER_SIZE:
                 break                            # wait for the rest of the header
-            length = self._buf[4]                    # BOŞLUK 7
+            length = self._buf[4]
             if length > MAX_PAYLOAD:
                 self.stats.bad_length += 1
                 self._drop(1)                    # not a real header; search again
                 continue
 
-            total = OVERHEAD + length                                # BOŞLUK 8
+            total = OVERHEAD + length
             if len(self._buf) < total:
                 break                            # wait for the rest of the frame
 
-            body = bytes(self._buf[2:HEADER_SIZE + length])           # BOŞLUK 9: type'tan payload sonuna
-            received = self._buf[HEADER_SIZE + length] | (self._buf[HEADER_SIZE + length + 1] << 8)                             # BOŞLUK 10
+            body = bytes(self._buf[2:HEADER_SIZE + length])
+            received = self._buf[HEADER_SIZE + length] | (self._buf[HEADER_SIZE + length + 1] << 8)
             if crc16(body) != received:
                 # Drop one byte only: this "sync" may have been inside another
                 # frame's data, and a real frame may start a few bytes later.
                 self.stats.crc_errors += 1
-                self._drop(1)                        # BOŞLUK 11
+                self._drop(1)
                 continue
 
-            frames.append(Frame(type= body[0], seq= body[1], payload= body[3:]))   # BOŞLUK 12
+            frames.append(Frame(type= body[0], seq= body[1], payload= body[3:]))
             self._count_seq(body[1])
             self.stats.frames += 1
-            del self._buf[:total]                        # BOŞLUK 13
+            del self._buf[:total]
 
         return frames
 
@@ -151,5 +151,5 @@ class StreamParser:
 
     def _count_seq(self, seq: int) -> None:
         if self._last_seq is not None:
-            self.stats.lost_frames += (seq - self._last_seq - 1) % 256   # BOŞLUK 14
+            self.stats.lost_frames += (seq - self._last_seq - 1) % 256
         self._last_seq = seq

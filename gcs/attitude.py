@@ -12,8 +12,8 @@ MAX_DT_S = 0.5   # a longer gap (e.g. a board reset) restarts the filter
 
 def accel_angles(ax: float, ay: float, az: float) -> tuple[float, float]:
     """Roll and pitch in degrees from the accelerometer alone (in g)."""
-    roll = math.degrees(math.atan2(ay, az ))                                # BOŞLUK 1
-    pitch = math.degrees(math.atan2(-ax, math.sqrt(ay * ay + az * az)))    # BOŞLUK 2
+    roll = math.degrees(math.atan2(ay, az ))
+    pitch = math.degrees(math.atan2(-ax, math.sqrt(ay * ay + az * az)))
     return roll, pitch
 
 
@@ -36,7 +36,7 @@ class ComplementaryFilter:
 
         if self._last_t_us is not None:
             # t_us is a 32-bit counter that wraps every ~71 minutes.
-            dt = ((s.t_us - self._last_t_us) & 0xFFFFFFFF) / 1e6           # BOŞLUK 3
+            dt = ((s.t_us - self._last_t_us) & 0xFFFFFFFF) / 1e6
         else:
             dt = None
         self._last_t_us = s.t_us
@@ -47,6 +47,6 @@ class ComplementaryFilter:
             return self.roll, self.pitch
 
         a = self.alpha
-        self.roll = a * (self.roll + gx * dt) + (1 - a) * roll_acc         # BOŞLUK 4
-        self.pitch = a * (self.pitch + gy * dt) + (1 - a) * pitch_acc      # BOŞLUK 5
+        self.roll = a * (self.roll + gx * dt) + (1 - a) * roll_acc
+        self.pitch = a * (self.pitch + gy * dt) + (1 - a) * pitch_acc
         return self.roll, self.pitch

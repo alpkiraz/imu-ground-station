@@ -51,14 +51,14 @@ class LinkMonitor:
         if span <= 0:
             return 0.0
         good = sum(g for t, g, _ in self._events if t > now - self.window_s)
-        return good / span                                 # BOŞLUK 6
+        return good / span
 
     def errors(self, now: float) -> int:
         return sum(e for t, _, e in self._events if t > now - self.window_s)
 
     def state(self, now: float) -> LinkState:
-        if self._last_good is None or now - self._last_good > self.lost_after_s:   # BOŞLUK 7
+        if self._last_good is None or now - self._last_good > self.lost_after_s:
             return LinkState.LOST
-        if self.errors(now) > 0 or self.rate_hz(now) < self.min_rate_ratio * self.expected_hz:  # BOŞLUK 8
+        if self.errors(now) > 0 or self.rate_hz(now) < self.min_rate_ratio * self.expected_hz:
             return LinkState.WEAK
         return LinkState.OK
